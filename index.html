@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><meta name=theme-color content="#000000"><meta name=apple-mobile-web-app-capable content=yes>
+<title>Night Timer</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:black;color:#dbabac;font:500 17px ui-rounded,system-ui;text-align:center;color-scheme:dark;user-select:none}main{height:100vh;height:100dvh;min-height:320px;display:flex;flex-direction:column;justify-content:space-evenly;align-items:center}
+button{color:inherit;background:none;font:inherit;border:none;cursor:pointer;min-width:44px;min-height:44px;touch-action:manipulation}button:active{opacity:.65}
+header,footer,nav,#digits,label{display:flex;align-items:center;justify-content:center;gap:16px}
+header{font-size:1.2rem;letter-spacing:.04em;gap:10px}svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#digits{gap:0;font:500 min(21vw,37vh)/1 ui-rounded,system-ui;font-variant-numeric:tabular-nums;color:var(--rose);letter-spacing:-.045em}
+section{display:flex;flex-direction:column;align-items:center}section button{width:100%;display:grid;place-items:center}section button:last-child{transform:rotate(180deg)}section svg{width:36px;height:34px}
+b{font-weight:400;transform:translateY(-.06em);margin:0 .035em}
+nav button{border-radius:50px;padding:0 32px;height:clamp(46px,8vh,64px);background:#301e23}#start{background:#d49b99;color:black;font-weight:650;min-width:174px;display:flex;align-items:center;justify-content:center;gap:10px}#start:before{content:'';border:8px solid transparent;border-left:13px solid;border-right:none}
+footer{gap:28px}input{appearance:none;background:#58373c;border-radius:5px;height:5px;width:min(36vw,230px);margin:20px 0}input::-webkit-slider-thumb{appearance:none;background:#d8a3a2;width:22px;height:22px;border-radius:50%}
+[hidden],.active section button,.quiet header,.quiet footer,.quiet nav{display:none!important}
+.active main{cursor:pointer}.active #digits{font-size:min(22vw,58vh)}.active:not(.quiet) #digits{font-size:min(21vw,36vh)}
+#warning{position:fixed;bottom:0;left:0;width:100%;font-size:14px;background:black;color:#c58e91}
+@media(max-height:500px){header{display:none}#digits{font-size:min(21vw,31vh)}section button{min-height:40px}}
+@media(max-width:440px){nav{gap:8px}nav button{padding:0 18px}#start{min-width:135px}}
+
+section span{display:flex}
+section span svg{width:.64em;height:1em;stroke-width:8.5}
+#digits b{width:.28em;height:1em;margin:0;transform:none;position:relative;font-size:inherit;color:transparent}
+#digits b:before,#digits b:after{content:"";background:var(--rose);position:absolute;left:.09em;top:.30em;width:.1em;height:.1em;border-radius:50%}
+#digits b:after{top:.60em}
+</style>
+<main>
+<header><svg viewBox="0 0 32 32" style="width:36px;height:36px"><path d="M14 4A12 12 0 1 0 28 19Q11 23 14 4Z"/><path d="M23 3v8m-4-4h8m1 5v4m-2-2h4"/></svg>Night Timer</header>
+<div id="digits" role=timer></div>
+<nav><button id="reset" hidden>Reset</button><button id="start">Start</button></nav>
+<footer><label><svg viewBox="0 0 24 24" style="width:19px"><circle cx="12" cy="12" r="5"/></svg><input type=range min=42 max=255 value=180 aria-label="Digit brightness"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg></label><button id="full" aria-label="Toggle full screen"><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg></button></footer>
+<div id="warning" role=status></div>
+</main>
+<script>
+const $=s=>document.querySelector(s), body=document.body, start=$('#start'), reset=$('#reset'),digits=$('#digits'),slider=$('input'),full=$('#full')
+let duration=28800,end=0,left=null,lock,pending=false,hide
+try{let a=JSON.parse(localStorage.nightTimer);duration=a.duration;end=a.end;left=a.left;slider.value=a.light}catch{}
+function save(){try{localStorage.nightTimer=JSON.stringify({duration,end,left,light:slider.value})}catch{}}
+slider.oninput=()=>{body.style.setProperty('--rose','rgb('+[255,164,156].map(x=>Math.round(x*slider.value/255)).join(',')+')');save()}
+slider.oninput()
+let units=['hours','minutes','seconds'],steps=[3600,60,1]
+units.forEach((unit,i)=>{
+ if(i)digits.appendChild(document.createElement('b')).textContent=':'
+ let group=document.createElement('section');digits.append(group)
+ for(let dir of [1,0,-1]){
+ let el=document.createElement(dir?'button':'span');group.append(el)
+ if(!dir)continue
+ el.ariaLabel=(dir>0?'Increase ':'Decrease ')+unit
+ el.innerHTML='<svg viewBox="0 0 32 32"><path d="M6 21L16 11 26 21"/></svg>'
+ el.onclick=()=>{let n=Math.floor(duration/steps[i])%(i?60:100),m=i?60:100;duration+=((n+dir+m)%m-n)*steps[i];save();draw()}
+ }
+})
+const fields=[...digits.querySelectorAll('span')]
+// Rounded, fixed-width figures drawn on a 64 by 100 grid.
+const figures=[
+'M32 11 C4 11 4 89 32 89 S60 11 32 11 Z',
+'M15 26 L32 12 V88',
+'M12 28 C16 4 54 6 52 30 Q52 40 40 53 L12 85 Q10 88 15 88 H53',
+'M13 19 C27 4 51 11 50 29 Q50 47 28 48 C63 46 59 90 31 89 Q18 89 10 80',
+'M45 88 V13 Q45 9 42 13 L9 63 Q7 66 11 66 H55',
+'M50 12 H17 L14 46 C56 25 68 89 31 89 Q19 89 11 81',
+'M46 11 Q12 26 12 63 C12 98 53 96 53 66 C53 39 13 39 12 65',
+'M11 12 H52 Q54 12 52 16 Q29 57 22 88',
+'M32 47 C5 47 9 11 32 11 S59 47 32 47 C3 47 3 89 32 89 S61 47 32 47 Z',
+'M18 89 Q52 74 52 37 C52 2 11 4 11 34 C11 61 51 61 52 35'
+]
+function draw(){
+ let t=end?Math.max(0,Math.ceil((end-Date.now())/1000)):left??duration
+ if(end&&!t){end=0;left=0;save();wake()}
+ fields.forEach((f,i)=>{let v=String(Math.floor(t/steps[i])%(i?60:100)).padStart(2,'0');if(f.dataset.value!==v){
+ f.dataset.value=v
+ f.innerHTML=[...v].map(n=>'<svg aria-hidden="true" viewBox="0 0 64 100"><path d="'+figures[n]+'"/></svg>').join('')
+ f.setAttribute('role','img')
+ f.setAttribute('aria-label',v+' '+units[i])
+}})
+ start.disabled=!t&&!left&&duration===0
+}
+async function wake(){
+ let warn=$('#warning')
+ if(!end){warn.textContent='';lock?.release();return}
+ if(document.hidden||pending||lock&&!lock.released)return
+ pending=true
+ try{let l=await navigator.wakeLock.request('screen');lock=l;warn.textContent=''
+ l.onrelease=()=>{if(lock===l){lock=null;if(end&&!document.hidden)warn.textContent='Screen may sleep · Tap to retry'}}
+ if(!end)l.release()
+ }catch{if(end)warn.textContent='Screen may sleep · Tap to retry'}finally{pending=false}
+}
+function controls(){
+ clearTimeout(hide);body.classList.remove('quiet')
+ body.classList.toggle('active',!!end||left!==null)
+ reset.hidden=!end&&left===null
+ start.textContent=end?'Pause':left?'Resume':left===0?'Restart':'Start'
+ if(end)hide=setTimeout(()=>body.classList.add('quiet'),4000)
+ draw()
+}
+start.onclick=()=>{
+ if(end){left=Math.max(0,Math.ceil((end-Date.now())/1000));end=0}
+ else{end=Date.now()+(left||duration)*1000;left=null}
+ save();wake();controls()
+}
+reset.onclick=()=>{end=0;left=null;save();wake();controls()}
+$('main').onclick=e=>{if(!e.target.closest('button')){controls();wake()}}
+slider.addEventListener('input',controls)
+full.hidden=!document.fullscreenEnabled&&!document.webkitFullscreenEnabled
+full.onclick=()=>{let d=document,r=d.documentElement;if(d.fullscreenElement||d.webkitFullscreenElement)(d.exitFullscreen||d.webkitExitFullscreen).call(d);else(r.requestFullscreen||r.webkitRequestFullscreen).call(r);controls()}
+document.onvisibilitychange=()=>{draw();wake()}
+controls();wake();setInterval(draw,250)
+</script></html>
